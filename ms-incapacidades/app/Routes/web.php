@@ -47,6 +47,9 @@ return function (App $app) {
     $app->group('/incapacidades', function (RouteCollectorProxy $grupo) {
         $grupo->get('', [IncapacidadController::class, 'listar']);
         $grupo->post('', [IncapacidadController::class, 'crear']);
+        $grupo->get('/{id}', [IncapacidadController::class, 'obtener']);
+        $grupo->put('/{id}', [IncapacidadController::class, 'actualizar']);
+        $grupo->patch('/{id}/finalizar', [IncapacidadController::class, 'finalizar']);
     })->add(new TokenMiddleware());
 
 };

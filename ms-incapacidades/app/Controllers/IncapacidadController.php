@@ -116,6 +116,155 @@ class IncapacidadController
     }
 
 
+    // GET /incapacidades/{id}: devuelve una sola incapacidad (el formulario de edicion la usa)
+    public function obtener($req, $res, $args)
+    {
+        $incapacidad = $this->buscar($args);
+
+        if (!$incapacidad) {
+            return $this->responder($res, false, 'Incapacidad no encontrada', null, 404);
+        }
+
+        $datosRespuesta = $this->agregarEmpleados([$incapacidad->toArray()])[0];
+
+        return $this->responder($res, true, 'Incapacidad encontrada', $datosRespuesta, 200);
+    }
+
+
+    // PUT /incapacidades/{id}: modifica fechas, observaciones y estado (los demas datos no se cambian)
+    public function actualizar($req, $res, $args)
+    {
+        $incapacidad = $this->buscar($args);
+
+        if (!$incapacidad) {
+            return $this->responder($res, false, 'Incapacidad no encontrada', null, 404);
+        }
+
+        // Una incapacidad finalizada queda cerrada y ya no se edita
+        if ($incapacidad->estado == 'finalizada') {
+            return $this->responder($res, false, 'La incapacidad ya está finalizada y no se puede modificar', null, 409);
+        }
+
+        $datos = $req->getParsedBody();
+
+        if (!is_array($datos)) {
+            return $this->responder($res, false, 'El cuerpo de la petición debe ser un JSON válido', null, 400);
+        }
+
+        $limpios = [];
+        $limpios['fecha_inicio'] = $this->texto($datos, 'fecha_inicio');
+        $limpios['fecha_fin'] = $this->texto($datos, 'fecha_fin');
+        $limpios['observaciones'] = $this->texto($datos, 'observaciones');
+
+        $errores = [];
+
+        // Las fechas son obligatorias aunque no cambien (el formulario las envia siempre)
+        if ($limpios['fecha_inicio'] == '') {
+            $errores['fecha_inicio'] = 'Este campo es obligatorio';
+        }
+
+        if ($limpios['fecha_fin'] == '') {
+            $errores['fecha_fin'] = 'Este campo es obligatorio';
+        }
+
+        $errores = array_merge($errores, $this->validarFechas($limpios['fecha_inicio'], $limpios['fecha_fin'], $errores));
+
+        if (mb_strlen($limpios['observaciones']) > 1000) {
+            $errores['observaciones'] = 'No puede superar los 1000 caracteres';
+        }
+
+        // El estado es opcional: si no llega se conserva el actual
+        $estado = $this->texto($datos, 'estado');
+
+        if ($estado == '') {
+            $estado = $incapacidad->estado;
+        } elseif (!in_array($estado, Incapacidad::ESTADOS)) {
+            $errores['estado'] = 'El estado no es válido';
+        }
+
+        // Se pasa el id para que la propia incapacidad no cuente como cruce (las rechazadas no se comparan)
+        if (!isset($errores['fecha_inicio']) && !isset($errores['fecha_fin']) && !isset($errores['estado']) && $estado != 'rechazada') {
+            $cruce = $this->buscarCruce($incapacidad->empleado_id, $limpios['fecha_inicio'], $limpios['fecha_fin'], $incapacidad->id);
+
+            if ($cruce) {
+                $errores['fecha_inicio'] = 'El empleado ya tiene una incapacidad entre ' . $cruce->fecha_inicio . ' y ' . $cruce->fecha_fin;
+            }
+        }
+
+        if (count($errores) > 0) {
+            return $this->responder($res, false, 'Los datos enviados no son válidos', null, 422, $errores);
+        }
+
+        if ($limpios['observaciones'] == '') {
+            $limpios['observaciones'] = null;
+        }
+
+        $limpios['dias_incapacidad'] = $this->contarDias($limpios['fecha_inicio'], $limpios['fecha_fin']);
+        $limpios['estado'] = $estado;
+
+        $incapacidad->update($limpios);
+
+        $datosRespuesta = $this->agregarEmpleados([$incapacidad->toArray()])[0];
+
+        return $this->responder($res, true, 'Incapacidad actualizada correctamente', $datosRespuesta, 200);
+    }
+
+
+    // PATCH /incapacidades/{id}/finalizar: marca la incapacidad como finalizada
+    public function finalizar($req, $res, $args)
+    {
+        $incapacidad = $this->buscar($args);
+
+        if (!$incapacidad) {
+            return $this->responder($res, false, 'Incapacidad no encontrada', null, 404);
+        }
+
+        if ($incapacidad->estado == 'finalizada') {
+            return $this->responder($res, false, 'La incapacidad ya está finalizada', null, 409);
+        }
+
+        // Una incapacidad rechazada no tuvo efecto, por eso no se puede finalizar
+        if ($incapacidad->estado == 'rechazada') {
+            return $this->responder($res, false, 'No se puede finalizar una incapacidad rechazada', null, 409);
+        }
+
+        $incapacidad->estado = 'finalizada';
+        $incapacidad->save();
+
+        $datosRespuesta = $this->agregarEmpleados([$incapacidad->toArray()])[0];
+
+        return $this->responder($res, true, 'Incapacidad finalizada correctamente', $datosRespuesta, 200);
+    }
+
+
+    // Busca la incapacidad por el id de la ruta, devuelve null si el id no es valido o no existe
+    private function buscar($args)
+    {
+        if (!isset($args['id']) || !ctype_digit($args['id'])) {
+            return null;
+        }
+
+        return Incapacidad::find($args['id']);
+    }
+
+
+    // Busca otra incapacidad del mismo empleado que se cruce con el rango (las rechazadas no cuentan)
+    // $idActual ignora a la propia incapacidad cuando se edita, y es null cuando se registra una nueva
+    private function buscarCruce($empleadoId, $inicio, $fin, $idActual)
+    {
+        $consulta = Incapacidad::where('empleado_id', $empleadoId)
+            ->where('estado', '!=', 'rechazada')
+            ->where('fecha_inicio', '<=', $fin)
+            ->where('fecha_fin', '>=', $inicio);
+
+        if ($idActual !== null) {
+            $consulta->where('id', '!=', $idActual);
+        }
+
+        return $consulta->first();
+    }
+
+
     // Toma del cuerpo solo los siete campos de la incapacidad, ya sin espacios sobrantes
     private function limpiarCampos($datos)
     {
@@ -131,7 +280,7 @@ class IncapacidadController
 
 
     // Revisa los campos y devuelve un arreglo campo => mensaje (vacio si todo esta bien)
-    // $idActual sirve para ignorar a la propia incapacidad en la busqueda de cruces (lo usara la edicion)
+    // $idActual sirve para ignorar a la propia incapacidad en la busqueda de cruces
     private function validarDatos($d, $idActual)
     {
         $errores = [];
@@ -181,16 +330,7 @@ class IncapacidadController
 
         // No se permite cruzar fechas con otra incapacidad del mismo empleado (las rechazadas no cuentan)
         if (!isset($errores['empleado_id']) && !isset($errores['fecha_inicio']) && !isset($errores['fecha_fin'])) {
-            $consulta = Incapacidad::where('empleado_id', $d['empleado_id'])
-                ->where('estado', '!=', 'rechazada')
-                ->where('fecha_inicio', '<=', $d['fecha_fin'])
-                ->where('fecha_fin', '>=', $d['fecha_inicio']);
-
-            if ($idActual !== null) {
-                $consulta->where('id', '!=', $idActual);
-            }
-
-            $cruce = $consulta->first();
+            $cruce = $this->buscarCruce($d['empleado_id'], $d['fecha_inicio'], $d['fecha_fin'], $idActual);
 
             if ($cruce) {
                 $errores['fecha_inicio'] = 'El empleado ya tiene una incapacidad entre ' . $cruce->fecha_inicio . ' y ' . $cruce->fecha_fin;
