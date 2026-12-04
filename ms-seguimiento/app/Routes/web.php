@@ -1,7 +1,10 @@
 <?php
 
 use Slim\App;
+use Slim\Routing\RouteCollectorProxy;
 use Illuminate\Database\Capsule\Manager as Capsule;
+use App\Controllers\SeguimientoController;
+use App\Middleware\TokenMiddleware;
 
 // Aqui se registran todas las rutas del microservicio
 return function (App $app) {
@@ -39,5 +42,11 @@ return function (App $app) {
 
         return $res->withHeader('Content-Type', 'application/json')->withStatus($codigo);
     });
+
+    // Rutas de seguimientos: todas exigen token valido (TokenMiddleware)
+    $app->group('/seguimientos', function (RouteCollectorProxy $grupo) {
+        $grupo->get('', [SeguimientoController::class, 'listar']);
+        $grupo->post('', [SeguimientoController::class, 'crear']);
+    })->add(new TokenMiddleware());
 
 };
