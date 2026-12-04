@@ -3,6 +3,8 @@
 use Slim\Factory\AppFactory;
 use App\Config\Env;
 use App\Config\Database;
+use App\Config\ManejadorErrores;
+use App\Middleware\CorsMiddleware;
 
 require __DIR__ . '/../vendor/autoload.php';
 
@@ -21,7 +23,13 @@ if (Env::obtener('APP_DEBUG', 'false') == 'true') {
 } else {
     $detalle = false;
 }
-$app->addErrorMiddleware($detalle, true, true);
+
+// Los errores se devuelven siempre en JSON (ver app/Config/ManejadorErrores.php)
+$errores = $app->addErrorMiddleware($detalle, true, true);
+$errores->setDefaultErrorHandler(new ManejadorErrores($app->getResponseFactory(), $detalle));
+
+// CORS se agrega al final para que envuelva a los demas middleware y a los errores
+$app->add(new CorsMiddleware());
 
 // Registro de rutas (las define app/Routes/web.php)
 $rutas = require __DIR__ . '/../app/Routes/web.php';
