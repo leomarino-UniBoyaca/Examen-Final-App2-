@@ -61,16 +61,45 @@ class AuthController
 
         $datosRespuesta = [
             'token' => $token,
-            'usuario' => [
-                'id' => $usuario->id,
-                'nombre' => $usuario->nombre,
-                'correo' => $usuario->correo,
-                'usuario' => $usuario->usuario,
-                'rol' => $usuario->rol
-            ]
+            'usuario' => $this->datosUsuario($usuario)
         ];
 
         return $this->responder($res, true, 'Inicio de sesión exitoso', $datosRespuesta, 200);
+    }
+
+
+    // POST /logout: invalida el token del usuario (ruta protegida por TokenMiddleware)
+    public function logout($req, $res)
+    {
+        $usuario = $req->getAttribute('usuario');
+
+        $usuario->token = null;
+        $usuario->sesion_activa = false;
+        $usuario->save();
+
+        return $this->responder($res, true, 'Sesión cerrada correctamente', null, 200);
+    }
+
+
+    // GET /validar: confirma que el token sigue vigente (el frontend lo usa al cargar la pagina)
+    public function validar($req, $res)
+    {
+        $usuario = $req->getAttribute('usuario');
+
+        return $this->responder($res, true, 'Sesión válida', ['usuario' => $this->datosUsuario($usuario)], 200);
+    }
+
+
+    // Datos del usuario que se pueden mostrar (login y validar los usan)
+    private function datosUsuario($usuario)
+    {
+        return [
+            'id' => $usuario->id,
+            'nombre' => $usuario->nombre,
+            'correo' => $usuario->correo,
+            'usuario' => $usuario->usuario,
+            'rol' => $usuario->rol
+        ];
     }
 
 

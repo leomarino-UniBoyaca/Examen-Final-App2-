@@ -3,6 +3,7 @@
 use Slim\App;
 use Illuminate\Database\Capsule\Manager as Capsule;
 use App\Controllers\AuthController;
+use App\Middleware\TokenMiddleware;
 
 // Aqui se registran todas las rutas del microservicio
 return function (App $app) {
@@ -23,7 +24,13 @@ return function (App $app) {
         return $res->withHeader('Content-Type', 'application/json')->withStatus($codigo);
     });
 
-    // Inicio de sesion (lo resuelve AuthController::login)
+    // Inicio de sesion (publica, la resuelve AuthController::login)
     $app->post('/login', [AuthController::class, 'login']);
+
+    // Cierre de sesion (exige token valido)
+    $app->post('/logout', [AuthController::class, 'logout'])->add(new TokenMiddleware());
+
+    // Validacion de sesion (exige token valido)
+    $app->get('/validar', [AuthController::class, 'validar'])->add(new TokenMiddleware());
 
 };
