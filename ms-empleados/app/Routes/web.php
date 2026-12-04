@@ -39,6 +39,9 @@ return function (App $app) {
     $app->group('/empleados', function (RouteCollectorProxy $grupo) {
         $grupo->get('', [EmpleadoController::class, 'listar']);
         $grupo->post('', [EmpleadoController::class, 'crear']);
+        $grupo->get('/{id}', [EmpleadoController::class, 'obtener']);
+        $grupo->put('/{id}', [EmpleadoController::class, 'actualizar']);
+        $grupo->patch('/{id}/estado', [EmpleadoController::class, 'cambiarEstado']);
     })->add(new TokenMiddleware());
 
 };

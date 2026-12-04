@@ -39,6 +39,19 @@ class EmpleadoController
     }
 
 
+    // GET /empleados/{id}: devuelve un solo empleado (el formulario de edicion lo usa)
+    public function obtener($req, $res, $args)
+    {
+        $empleado = $this->buscar($args);
+
+        if (!$empleado) {
+            return $this->responder($res, false, 'Empleado no encontrado', null, 404);
+        }
+
+        return $this->responder($res, true, 'Empleado encontrado', $empleado->toArray(), 200);
+    }
+
+
     // POST /empleados: registra un empleado nuevo
     public function crear($req, $res)
     {
@@ -49,14 +62,7 @@ class EmpleadoController
             return $this->responder($res, false, 'El cuerpo de la petición debe ser un JSON válido', null, 400);
         }
 
-        $campos = ['nombres', 'apellidos', 'documento', 'correo', 'telefono', 'cargo', 'area', 'fecha_ingreso'];
-        $limpios = [];
-
-        foreach ($campos as $campo) {
-            $limpios[$campo] = $this->texto($datos, $campo);
-        }
-
-        $limpios['correo'] = mb_strtolower($limpios['correo']);
+        $limpios = $this->limpiarCampos($datos);
 
         $errores = $this->validarDatos($limpios, null);
 
@@ -71,8 +77,103 @@ class EmpleadoController
     }
 
 
+    // PUT /empleados/{id}: modifica los datos del empleado (el estado es opcional aqui)
+    public function actualizar($req, $res, $args)
+    {
+        $empleado = $this->buscar($args);
+
+        if (!$empleado) {
+            return $this->responder($res, false, 'Empleado no encontrado', null, 404);
+        }
+
+        $datos = $req->getParsedBody();
+
+        if (!is_array($datos)) {
+            return $this->responder($res, false, 'El cuerpo de la petición debe ser un JSON válido', null, 400);
+        }
+
+        $limpios = $this->limpiarCampos($datos);
+
+        // Se pasa el id para que el documento y el correo propios no cuenten como duplicados
+        $errores = $this->validarDatos($limpios, $empleado->id);
+
+        $estado = $this->texto($datos, 'estado');
+
+        if ($estado != '') {
+            if ($estado != 'activo' && $estado != 'inactivo') {
+                $errores['estado'] = 'Debe ser "activo" o "inactivo"';
+            } else {
+                $limpios['estado'] = $estado;
+            }
+        }
+
+        if (count($errores) > 0) {
+            return $this->responder($res, false, 'Los datos enviados no son válidos', null, 422, $errores);
+        }
+
+        $empleado->update($limpios);
+
+        return $this->responder($res, true, 'Empleado actualizado correctamente', $empleado->toArray(), 200);
+    }
+
+
+    // PATCH /empleados/{id}/estado: cambia solo el estado a activo o inactivo
+    public function cambiarEstado($req, $res, $args)
+    {
+        $empleado = $this->buscar($args);
+
+        if (!$empleado) {
+            return $this->responder($res, false, 'Empleado no encontrado', null, 404);
+        }
+
+        $datos = $req->getParsedBody();
+
+        if (!is_array($datos)) {
+            return $this->responder($res, false, 'El cuerpo de la petición debe ser un JSON válido', null, 400);
+        }
+
+        $estado = $this->texto($datos, 'estado');
+
+        if ($estado != 'activo' && $estado != 'inactivo') {
+            return $this->responder($res, false, 'Los datos enviados no son válidos', null, 422, ['estado' => 'Debe ser "activo" o "inactivo"']);
+        }
+
+        $empleado->estado = $estado;
+        $empleado->save();
+
+        return $this->responder($res, true, 'Estado del empleado actualizado a "' . $estado . '"', $empleado->toArray(), 200);
+    }
+
+
+    // Busca el empleado por el id de la ruta, devuelve null si el id no es valido o no existe
+    private function buscar($args)
+    {
+        if (!isset($args['id']) || !ctype_digit($args['id'])) {
+            return null;
+        }
+
+        return Empleado::find($args['id']);
+    }
+
+
+    // Toma del cuerpo solo los ocho campos del empleado, ya sin espacios sobrantes
+    private function limpiarCampos($datos)
+    {
+        $campos = ['nombres', 'apellidos', 'documento', 'correo', 'telefono', 'cargo', 'area', 'fecha_ingreso'];
+        $limpios = [];
+
+        foreach ($campos as $campo) {
+            $limpios[$campo] = $this->texto($datos, $campo);
+        }
+
+        $limpios['correo'] = mb_strtolower($limpios['correo']);
+
+        return $limpios;
+    }
+
+
     // Revisa los campos y devuelve un arreglo campo => mensaje (vacio si todo esta bien)
-    // $idActual sirve para ignorar al propio empleado en la busqueda de duplicados (lo usara la edicion)
+    // $idActual sirve para ignorar al propio empleado en la busqueda de duplicados (lo usa la edicion)
     private function validarDatos($d, $idActual)
     {
         $errores = [];
