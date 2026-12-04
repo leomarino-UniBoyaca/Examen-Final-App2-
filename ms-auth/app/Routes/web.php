@@ -2,6 +2,7 @@
 
 use Slim\App;
 use Illuminate\Database\Capsule\Manager as Capsule;
+use App\Controllers\AuthController;
 
 // Aqui se registran todas las rutas del microservicio
 return function (App $app) {
@@ -21,5 +22,8 @@ return function (App $app) {
 
         return $res->withHeader('Content-Type', 'application/json')->withStatus($codigo);
     });
+
+    // Inicio de sesion (lo resuelve AuthController::login)
+    $app->post('/login', [AuthController::class, 'login']);
 
 };
