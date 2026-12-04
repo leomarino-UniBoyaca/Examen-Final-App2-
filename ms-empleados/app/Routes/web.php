@@ -1,7 +1,10 @@
 <?php
 
 use Slim\App;
+use Slim\Routing\RouteCollectorProxy;
 use Illuminate\Database\Capsule\Manager as Capsule;
+use App\Controllers\EmpleadoController;
+use App\Middleware\TokenMiddleware;
 
 // Aqui se registran todas las rutas del microservicio
 return function (App $app) {
@@ -31,5 +34,11 @@ return function (App $app) {
 
         return $res->withHeader('Content-Type', 'application/json')->withStatus($codigo);
     });
+
+    // Rutas de empleados: todas exigen token valido (TokenMiddleware)
+    $app->group('/empleados', function (RouteCollectorProxy $grupo) {
+        $grupo->get('', [EmpleadoController::class, 'listar']);
+        $grupo->post('', [EmpleadoController::class, 'crear']);
+    })->add(new TokenMiddleware());
 
 };
